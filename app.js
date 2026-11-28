@@ -118,6 +118,7 @@ const startupOverlayEl = document.getElementById('startup-overlay');
 const startupMsgEl = document.getElementById('startup-message');
 const btnRetryCam = document.getElementById('btn-retry-cam');
 const btnStartSim = document.getElementById('btn-start-sim');
+const btnCloseStartup = document.getElementById('btn-close-startup');
 const btnCamera = document.getElementById('btn-camera');
 const btnSimMode = document.getElementById('btn-sim-mode');
 const simHintEl = document.getElementById('sim-hint');
@@ -594,6 +595,7 @@ btnCamera.addEventListener('click', () => {
 });
 btnStartSim.addEventListener('click', enableSimMode);
 btnRetryCam.addEventListener('click', () => initCameraAndMediaPipe());
+btnCloseStartup.addEventListener('click', () => startupOverlayEl.classList.add('hidden'));
 
 // Mouse & Keyboard controls for Simulation Mode
 canvasEl.addEventListener('pointerdown', (e) => {

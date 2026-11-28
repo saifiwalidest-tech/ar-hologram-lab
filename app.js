@@ -871,9 +871,10 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Initialize UI, first entity, and start AR loop
+// Initialize UI, first entity (immediately visible), and start AR loop
 renderDomainPills();
-loadEntity(0, 0, false);
+loadEntity(0, 0, true);
 applyLanguage();
+simBackdropEl.classList.remove('hidden');
 initCameraAndMediaPipe();
 requestAnimationFrame(animate);

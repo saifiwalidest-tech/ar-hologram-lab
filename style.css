@@ -483,36 +483,34 @@ body {
   border-color: rgba(251, 191, 36, 0.35);
 }
 
-/* Startup Overlay */
+/* Startup Banner (Non-blocking floating bar so the 3D stage stays visible) */
 .startup-overlay {
   position: fixed;
-  inset: 0;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 50;
-  background: rgba(4, 7, 18, 0.82);
-  backdrop-filter: blur(10px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+  pointer-events: none;
+  width: min(460px, 92vw);
 }
 
 .startup-card {
-  max-width: 440px;
   width: 100%;
-  padding: 28px 24px;
-  border-radius: 22px;
+  padding: 14px 18px;
+  border-radius: 18px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+  pointer-events: auto;
 }
 
 .holo-loader {
-  width: 56px;
-  height: 56px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 3px solid rgba(56, 239, 255, 0.18);
+  border: 2.5px solid rgba(56, 239, 255, 0.18);
   border-top-color: var(--neon-cyan);
   border-right-color: var(--neon-emerald);
   animation: spin 1s linear infinite;

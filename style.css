@@ -331,13 +331,21 @@ body {
   color: var(--neon-cyan);
 }
 
-/* Floating Educational Info Card */
+/* Floating Educational Info Card (Collapsible Dropdown) */
 .info-card {
-  width: min(330px, 88vw);
-  padding: 16px 18px;
+  width: min(310px, 86vw);
+  padding: 14px 16px;
   border-radius: 18px;
   pointer-events: auto;
-  animation: cardFadeIn 0.35s ease forwards;
+  transform-origin: top center;
+  transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cardFadeIn 0.28s ease forwards;
+}
+
+.info-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 @keyframes cardFadeIn {

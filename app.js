@@ -22,6 +22,7 @@ const I18N = {
     statusInit: 'جاري تهيئة التتبع...',
     statusReady: 'التتبع نشط • الكاميرا جاهزة',
     statusSim: 'وضع المحاكاة نشط',
+    infoBtn: 'معلومات',
     camBtn: 'الكاميرا',
     simBtn: 'محاكاة',
     gestureReady: 'ارفع يديك أمام الكاميرا',
@@ -51,6 +52,7 @@ const I18N = {
     statusInit: 'Initializing Tracking...',
     statusReady: 'Tracking Active • Camera Ready',
     statusSim: 'Simulation Mode Active',
+    infoBtn: 'Info',
     camBtn: 'Camera',
     simBtn: 'Simulate',
     gestureReady: 'Raise your hands in front of the camera',
@@ -120,6 +122,8 @@ const btnRetryCam = document.getElementById('btn-retry-cam');
 const btnStartSim = document.getElementById('btn-start-sim');
 const btnCloseStartup = document.getElementById('btn-close-startup');
 const btnCamera = document.getElementById('btn-camera');
+const btnToggleInfo = document.getElementById('btn-toggle-info');
+const btnHideInfo = document.getElementById('btn-hide-info');
 const btnSimMode = document.getElementById('btn-sim-mode');
 const simHintEl = document.getElementById('sim-hint');
 const btnAudio = document.getElementById('btn-audio');
@@ -140,6 +144,7 @@ const state = {
   domainIdx: 0,
   entityIdx: 0,
   hologramVisible: false,
+  infoCardOpen: false,
   breakdownActive: false,
   breakdownProgress: 0,
 
@@ -408,6 +413,17 @@ function loadEntity(domainIdx, entityIdx, autoShow = true) {
   updateInfoCard();
 }
 
+function setInfoCardOpen(open) {
+  state.infoCardOpen = open;
+  if (open && state.hologramVisible) {
+    infoCardEl.classList.remove('hidden');
+    btnToggleInfo.classList.add('active');
+  } else {
+    infoCardEl.classList.add('hidden');
+    btnToggleInfo.classList.remove('active');
+  }
+}
+
 function showHologram() {
   if (!state.hologramVisible) {
     state.hologramVisible = true;
@@ -415,7 +431,7 @@ function showHologram() {
     hologramRoot.scale.setScalar(0.05);
     holoAudio.playSpawn();
   }
-  infoCardEl.classList.remove('hidden');
+  setInfoCardOpen(state.infoCardOpen);
 }
 
 function dismissHologram() {
@@ -427,6 +443,7 @@ function dismissHologram() {
   state.breakdownActive = false;
   hologramRoot.visible = false;
   infoCardEl.classList.add('hidden');
+  btnToggleInfo.classList.remove('active');
   labelsContainer.querySelectorAll('.holo-label').forEach((el) => el.classList.add('hidden'));
   btnBreakdownEl.classList.remove('active');
 }
@@ -549,6 +566,12 @@ btnBreakdownEl.addEventListener('click', () => {
   state.breakdownActive = !state.breakdownActive;
   btnBreakdownEl.classList.toggle('active', state.breakdownActive);
   if (state.breakdownActive) holoAudio.playExplode();
+});
+btnToggleInfo.addEventListener('click', () => {
+  setInfoCardOpen(!state.infoCardOpen);
+});
+btnHideInfo.addEventListener('click', () => {
+  setInfoCardOpen(false);
 });
 
 /* ============================================================================

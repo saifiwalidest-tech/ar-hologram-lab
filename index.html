@@ -64,6 +64,10 @@
 
       <!-- Utility Controls -->
       <div class="utility-controls glass-panel">
+        <button id="btn-toggle-info" class="icon-btn" title="إظهار/إخفاء بطاقة المعلومات" aria-label="Toggle Info Card">
+          <span class="btn-icon">ℹ️</span>
+          <span class="btn-label" data-i18n="infoBtn">معلومات</span>
+        </button>
         <button id="btn-camera" class="icon-btn active" title="تفعيل/إعادة تشغيل الكاميرا" aria-label="Enable Camera">
           <span class="btn-icon">📷</span>
           <span class="btn-label" data-i18n="camBtn">الكاميرا</span>
@@ -98,7 +102,10 @@
             <h2 class="info-title" id="info-title">زحل</h2>
             <p class="info-classification" id="info-class">كوكب غازي عملاق</p>
           </div>
-          <div class="entity-counter" id="entity-counter">1 / 4</div>
+          <div class="info-header-actions">
+            <div class="entity-counter" id="entity-counter">1 / 6</div>
+            <button id="btn-hide-info" class="mini-btn" title="إخفاء البطاقة" aria-label="Hide Info">▲</button>
+          </div>
         </div>
 
         <ul class="info-facts" id="info-facts">

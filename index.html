@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مختبر الهولوغرام التفاعلي | AR Hologram Lab</title>
+
+  <!-- Google Fonts: Cairo for crisp Arabic + Orbitron/Rajdhani for futuristic HUD -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Orbitron:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./style.css" />
+
+  <!-- Import Map for Three.js ES Modules (pinned version) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Background Webcam Video (Mirrored) -->
+  <div id="ar-stage">
+    <video id="webcam" autoplay playsinline muted></video>
+    <div id="sim-backdrop" class="hidden"></div>
+    <canvas id="three-canvas"></canvas>
+
+    <!-- 3D-to-2D Projected Breakdown Labels Container -->
+    <div id="breakdown-labels" aria-hidden="true"></div>
+
+    <!-- Air-Tap Hand Cursor Reticle -->
+    <div id="hand-cursor" class="hidden" aria-hidden="true">
+      <svg class="cursor-ring" viewBox="0 0 48 48">
+        <circle class="cursor-bg" cx="24" cy="24" r="20" />
+        <circle class="cursor-progress" cx="24" cy="24" r="20" />
+      </svg>
+      <div class="cursor-dot"></div>
+    </div>
+  </div>
+
+  <!-- Futuristic Glassmorphic HUD -->
+  <div id="hud-overlay">
+    <!-- Top Bar: Brand, Domain Pills, System Controls -->
+    <header class="hud-top-bar">
+      <div class="brand-badge glass-panel">
+        <span class="pulse-dot" id="tracking-dot"></span>
+        <div class="brand-text">
+          <h1 data-i18n="appTitle">مختبر الهولوغرام</h1>
+          <span class="status-text" id="tracking-status" data-i18n="statusInit">جاري تهيئة التتبع...</span>
+        </div>
+      </div>
+
+      <!-- Domain Selector Pills (Clickable + Air-Tap Hoverable) -->
+      <nav class="domain-pills glass-panel" id="domain-nav" aria-label="Educational Domains">
+        <!-- Populated dynamically from DOMAINS -->
+      </nav>
+
+      <!-- Utility Controls -->
+      <div class="utility-controls glass-panel">
+        <button id="btn-sim-mode" class="icon-btn" title="وضع المحاكاة (بدون كاميرا)" aria-label="Toggle Simulation Mode">
+          <span class="btn-icon">🖱️</span>
+          <span class="btn-label" data-i18n="simBtn">محاكاة</span>
+        </button>
+        <button id="btn-audio" class="icon-btn" title="تفعيل/كتم الصوت" aria-label="Toggle Audio">
+          <span class="btn-icon" id="audio-icon">🔊</span>
+        </button>
+        <button id="btn-lang" class="icon-btn" title="تبديل اللغة AR/EN" aria-label="Toggle Language">
+          <span class="btn-label" id="lang-label">EN</span>
+        </button>
+        <div class="fps-badge" id="fps-counter">60 FPS</div>
+      </div>
+    </header>
+
+    <!-- Middle Area: Entity Switcher & Educational Info Card -->
+    <main class="hud-middle">
+      <!-- Active Gesture State Pill -->
+      <div class="gesture-state-pill glass-panel" id="gesture-badge">
+        <span class="gesture-icon" id="gesture-icon">✨</span>
+        <span class="gesture-label" id="gesture-label" data-i18n="gestureReady">ارفع يديك أمام الكاميرا</span>
+      </div>
+
+      <!-- Floating Educational Info Card -->
+      <aside class="info-card glass-panel hidden" id="info-card" aria-live="polite">
+        <div class="info-card-header">
+          <div>
+            <span class="info-domain-tag" id="info-domain">علم الفلك</span>
+            <h2 class="info-title" id="info-title">زحل</h2>
+            <p class="info-classification" id="info-class">كوكب غازي عملاق</p>
+          </div>
+          <div class="entity-counter" id="entity-counter">1 / 4</div>
+        </div>
+
+        <ul class="info-facts" id="info-facts">
+          <!-- Populated dynamically -->
+        </ul>
+
+        <div class="info-card-footer">
+          <button id="btn-prev-entity" class="mini-btn" aria-label="Previous Entity">◀</button>
+          <button id="btn-breakdown" class="mini-btn accent" data-i18n="btnBreakdown">تفكيك هولوغرافي</button>
+          <button id="btn-next-entity" class="mini-btn" aria-label="Next Entity">▶</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Bar: Minimal Gesture Guide + Simulation Controls Hint -->
+    <footer class="hud-bottom-bar">
+      <div class="gesture-guide glass-panel" id="gesture-guide">
+        <div class="guide-item">
+          <span class="guide-emoji">🤲</span>
+          <span data-i18n="guideCreate">ضم اليدين للتكوين</span>
+        </div>
+        <div class="guide-sep">•</div>
+        <div class="guide-item">
+          <span class="guide-emoji">↔️</span>
+          <span data-i18n="guideScale">المباعدة للتكبير</span>
+        </div>
+        <div class="guide-sep">•</div>
+        <div class="guide-item">
+          <span class="guide-emoji">👌</span>
+          <span data-i18n="guidePinch">القرص للتبديل</span>
+        </div>
+        <div class="guide-sep">•</div>
+        <div class="guide-item">
+          <span class="guide-emoji">🖐️</span>
+          <span data-i18n="guideExplode">كف مفتوح للتفكيك</span>
+        </div>
+        <div class="guide-sep">•</div>
+        <div class="guide-item">
+          <span class="guide-emoji">✊</span>
+          <span data-i18n="guideFist">قبضة للإخفاء</span>
+        </div>
+      </div>
+
+      <div class="sim-hint glass-panel hidden" id="sim-hint">
+        <span data-i18n="simHintText">
+          وضع المحاكاة: اسحب بالماوس للتدوير • عجلة الماوس للتكبير • [Space] تكوين • [N] تبديل • [E] تفكيك • [F] إخفاء
+        </span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Loading / Camera Permission Modal -->
+  <div id="startup-overlay" class="startup-overlay">
+    <div class="startup-card glass-panel">
+      <div class="holo-loader"></div>
+      <h2 data-i18n="startupTitle">تهيئة مختبر الواقع المعزز</h2>
+      <p id="startup-message" data-i18n="startupDesc">
+        يرجى السماح بالوصول إلى الكاميرا لتتبع حركة اليدين وتوليد المجسمات ثلاثية الأبعاد.
+      </p>
+      <div class="startup-actions">
+        <button id="btn-retry-cam" class="primary-btn hidden" data-i18n="retryCam">إعادة محاولة الكاميرا</button>
+        <button id="btn-start-sim" class="secondary-btn" data-i18n="startSim">التشغيل بوضع المحاكاة (بدون كاميرا)</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

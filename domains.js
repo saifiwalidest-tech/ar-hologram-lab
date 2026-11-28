@@ -34,9 +34,92 @@ function makeAdditiveParticles(positions, colors, size = 0.045) {
   return new THREE.Points(geo, mat);
 }
 
+function makeAmbientAura(colorHex, count = 180, radius = 1.65) {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const c = new THREE.Color(colorHex);
+  for (let i = 0; i < count; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = radius * (0.55 + Math.random() * 0.65);
+    pos[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+    pos[i * 3 + 1] = Math.cos(phi) * r;
+    pos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  return makeAdditiveParticles(pos, col, 0.028);
+}
+
 /* ============================================================================
- * 1. ASTRONOMY BUILDERS
+ * 1. ASTRONOMY BUILDERS (Inspired by Solar-System-AR & Sorcha)
  * ========================================================================== */
+
+function buildSolarSystem() {
+  const group = new THREE.Group();
+
+  // Glowing Sun Core
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 32, 32),
+    makeGlowMaterial(0xfbbf24, 0.98)
+  );
+  group.add(sun);
+
+  const planets = [
+    { r: 0.55, size: 0.055, color: 0x94a3b8, speed: 2.6, ar: 'عطارد', en: 'Mercury' },
+    { r: 0.78, size: 0.085, color: 0xfde047, speed: 1.9, ar: 'الزهرة', en: 'Venus' },
+    { r: 1.05, size: 0.095, color: 0x38bdf8, speed: 1.4, ar: 'الأرض', en: 'Earth' },
+    { r: 1.32, size: 0.075, color: 0xf87171, speed: 1.05, ar: 'المريخ', en: 'Mars' },
+    { r: 1.68, size: 0.16, color: 0xfdba74, speed: 0.65, ar: 'المشتري', en: 'Jupiter' },
+  ];
+
+  const orbiters = planets.map((p, idx) => {
+    const orbit = new THREE.Mesh(
+      new THREE.RingGeometry(p.r - 0.008, p.r + 0.008, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0x38efff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.32,
+      })
+    );
+    orbit.rotation.x = Math.PI / 2;
+    group.add(orbit);
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(p.size, 20, 20),
+      makeGlowMaterial(p.color, 0.95)
+    );
+    group.add(mesh);
+    return { ...p, mesh, orbit, phase: idx * 1.3 };
+  });
+
+  const stardust = makeAmbientAura(0x38efff, 220, 1.9);
+  group.add(stardust);
+  group.rotation.x = 0.42;
+
+  const labels = [
+    { anchor: new THREE.Vector3(0, 0.45, 0), ar: 'الشمس (مركز الجاذبية)', en: 'The Sun (Gravity Core)' },
+    { anchor: new THREE.Vector3(1.05, 0.25, 0), ar: 'مدارات الكواكب الصخرية', en: 'Planetary Orbits' },
+  ];
+
+  return {
+    group,
+    labels,
+    update(dt, elapsed, breakdown) {
+      sun.rotation.y += dt * 0.4;
+      stardust.rotation.y += dt * 0.08;
+      const spread = 1 + breakdown * 0.28;
+      orbiters.forEach((o) => {
+        const a = elapsed * o.speed + o.phase;
+        const r = o.r * spread;
+        o.mesh.position.set(Math.cos(a) * r, breakdown * 0.08 * Math.sin(a * 2), Math.sin(a) * r);
+        o.orbit.scale.setScalar(spread);
+      });
+    },
+  };
+}
 
 function buildSaturn() {
   const group = new THREE.Group();
@@ -868,6 +951,24 @@ export const DOMAINS = [
     icon: '🪐',
     name: { ar: 'علم الفلك', en: 'Astronomy' },
     entities: [
+      {
+        id: 'solar_system',
+        name: { ar: 'النظام الشمسي التفاعلي', en: 'Interactive Solar System' },
+        classification: { ar: 'ميكانيكا المدارات • Solar-System-AR', en: 'Orbital Mechanics • Solar Orrery' },
+        facts: {
+          ar: [
+            'تدور الكواكب حول الشمس في مدارات إهليلجية وفق قوانين كبلر للجاذبية.',
+            'كلما اقترب الكوكب من الشمس زادت سرعته المدارية (عطارد هو الأسرع).',
+            'تُشكّل الشمس أكثر من 99.8% من كتلة النظام الشمسي بأكمله.',
+          ],
+          en: [
+            'Planets orbit the Sun along elliptical paths governed by Kepler’s laws.',
+            'Inner planets travel much faster than outer giants—Mercury orbits in just 88 days.',
+            'The Sun holds 99.86% of the entire Solar System’s mass.',
+          ],
+        },
+        build: buildSolarSystem,
+      },
       {
         id: 'saturn',
         name: { ar: 'كوكب زحل', en: 'Saturn' },

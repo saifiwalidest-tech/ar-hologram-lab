@@ -22,6 +22,7 @@ const I18N = {
     statusInit: 'جاري تهيئة التتبع...',
     statusReady: 'التتبع نشط • الكاميرا جاهزة',
     statusSim: 'وضع المحاكاة نشط',
+    camBtn: 'الكاميرا',
     simBtn: 'محاكاة',
     gestureReady: 'ارفع يديك أمام الكاميرا',
     gestureCreate: '✨ تكوين هولوغرام بين اليدين',
@@ -39,15 +40,18 @@ const I18N = {
     simHintText: 'وضع المحاكاة: اسحب بالماوس للتدوير • عجلة الماوس للتكبير • [Space] تكوين • [N] تبديل • [E] تفكيك • [F] إخفاء',
     startupTitle: 'تهيئة مختبر الواقع المعزز',
     startupDesc: 'يرجى السماح بالوصول إلى الكاميرا لتتبع حركة اليدين وتوليد المجسمات ثلاثية الأبعاد.',
+    enableCam: 'تفعيل الكاميرا الآن',
     retryCam: 'إعادة محاولة الكاميرا',
     startSim: 'التشغيل بوضع المحاكاة (بدون كاميرا)',
-    camError: 'تعذر الوصول إلى الكاميرا أو تم رفض الإذن. يمكنك المتابعة بوضع المحاكاة.',
+    camError: 'تعذر الوصول إلى الكاميرا أو تم رفض الإذن. تأكد من السماح للكاميرا في المتصفح أو استخدم وضع المحاكاة.',
+    camLoadingModel: 'تم تشغيل الكاميرا! جاري تحميل نموذج تتبع اليدين (AI)...',
   },
   en: {
     appTitle: 'AR Hologram Lab',
     statusInit: 'Initializing Tracking...',
     statusReady: 'Tracking Active • Camera Ready',
     statusSim: 'Simulation Mode Active',
+    camBtn: 'Camera',
     simBtn: 'Simulate',
     gestureReady: 'Raise your hands in front of the camera',
     gestureCreate: '✨ Forming Hologram Between Hands',
@@ -65,9 +69,11 @@ const I18N = {
     simHintText: 'Sim Mode: Drag to Rotate • Scroll to Scale • [Space] Spawn • [N] Next • [E] Explode • [F] Dismiss',
     startupTitle: 'Initializing AR Hologram Lab',
     startupDesc: 'Please allow camera access to track hand gestures and project 3D holograms.',
+    enableCam: 'Enable Camera Now',
     retryCam: 'Retry Camera',
     startSim: 'Launch Simulation Mode (No Camera)',
-    camError: 'Camera unavailable or permission denied. You can continue in Simulation Mode.',
+    camError: 'Camera unavailable or permission denied. Please allow camera access or use Simulation Mode.',
+    camLoadingModel: 'Camera active! Loading Hand Tracking AI model...',
   },
 };
 
@@ -112,6 +118,7 @@ const startupOverlayEl = document.getElementById('startup-overlay');
 const startupMsgEl = document.getElementById('startup-message');
 const btnRetryCam = document.getElementById('btn-retry-cam');
 const btnStartSim = document.getElementById('btn-start-sim');
+const btnCamera = document.getElementById('btn-camera');
 const btnSimMode = document.getElementById('btn-sim-mode');
 const simHintEl = document.getElementById('sim-hint');
 const btnAudio = document.getElementById('btn-audio');
@@ -234,6 +241,44 @@ function createHandVisualizer() {
 }
 
 const handVisualizers = [createHandVisualizer(), createHandVisualizer()];
+
+/* ============================================================================
+ * TWO-HAND ENERGY TETHER & PALM CORES
+ * ========================================================================== */
+const tetherCount = 36;
+const tetherPos = new Float32Array(tetherCount * 3);
+const tetherGeo = new THREE.BufferGeometry();
+tetherGeo.setAttribute('position', new THREE.BufferAttribute(tetherPos, 3));
+const tetherMat = new THREE.PointsMaterial({
+  color: 0x38efff,
+  size: 0.09,
+  transparent: true,
+  opacity: 0.88,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const energyTether = new THREE.Points(tetherGeo, tetherMat);
+energyTether.visible = false;
+scene.add(energyTether);
+
+function updateEnergyTether(palms, elapsed) {
+  if (!palms || palms.length < 2) {
+    energyTether.visible = false;
+    return;
+  }
+  energyTether.visible = true;
+  const p1 = normalizedToWorld(palms[0].x, palms[0].y, palms[0].z);
+  const p2 = normalizedToWorld(palms[1].x, palms[1].y, palms[1].z);
+  const arr = energyTether.geometry.attributes.position.array;
+  for (let i = 0; i < tetherCount; i++) {
+    const t = i / (tetherCount - 1);
+    const arc = Math.sin(t * Math.PI) * Math.sin(elapsed * 8 + t * 10) * 0.08;
+    arr[i * 3] = THREE.MathUtils.lerp(p1.x, p2.x, t);
+    arr[i * 3 + 1] = THREE.MathUtils.lerp(p1.y, p2.y, t) + arc;
+    arr[i * 3 + 2] = THREE.MathUtils.lerp(p1.z, p2.z, t);
+  }
+  energyTether.geometry.attributes.position.needsUpdate = true;
+}
 
 /**
  * Convert normalized mirrored screen coordinates [0..1] to 3D world coords at z=0 plane.
@@ -515,6 +560,8 @@ function enableSimMode() {
   simBackdropEl.classList.remove('hidden');
   simHintEl.classList.remove('hidden');
   btnSimMode.classList.add('active');
+  btnCamera.classList.remove('active');
+  energyTether.visible = false;
   trackingDotEl.classList.add('active');
   trackingStatusEl.textContent = I18N[state.lang].statusSim;
   gestureIconEl.textContent = '🖱️';
@@ -540,6 +587,10 @@ function disableSimMode() {
 btnSimMode.addEventListener('click', () => {
   if (state.simMode) disableSimMode();
   else enableSimMode();
+});
+btnCamera.addEventListener('click', () => {
+  if (state.simMode) disableSimMode();
+  else initCameraAndMediaPipe();
 });
 btnStartSim.addEventListener('click', enableSimMode);
 btnRetryCam.addEventListener('click', () => initCameraAndMediaPipe());
@@ -598,32 +649,51 @@ window.addEventListener('keydown', (e) => {
  * WEBCAM & MEDIAPIPE INITIALIZATION
  * ========================================================================== */
 async function initCameraAndMediaPipe() {
+  state.simMode = false;
+  simBackdropEl.classList.add('hidden');
+  simHintEl.classList.add('hidden');
+  videoEl.classList.remove('hidden');
+  btnSimMode.classList.remove('active');
+  btnCamera.classList.add('active');
+
   startupOverlayEl.classList.remove('hidden');
-  btnRetryCam.classList.add('hidden');
   startupMsgEl.textContent = I18N[state.lang].startupDesc;
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-      audio: false,
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+        audio: false,
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
     videoEl.srcObject = stream;
     await videoEl.play();
     state.cameraReady = true;
 
     if (!state.handLandmarker) {
+      startupMsgEl.textContent = I18N[state.lang].camLoadingModel;
       const vision = await FilesetResolver.forVisionTasks(
         'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
       );
-      state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-      });
+      const modelUrl =
+        'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+      try {
+        state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 2,
+        });
+      } catch (gpuErr) {
+        console.warn('GPU delegate unavailable, falling back to CPU:', gpuErr);
+        state.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+          runningMode: 'VIDEO',
+          numHands: 2,
+        });
+      }
     }
 
     trackingDotEl.classList.add('active');
@@ -695,6 +765,7 @@ function animate(now) {
 
       updateHandSkeletons(landmarks);
       const g = gestureEngine.process(landmarks, now);
+      updateEnergyTether(g.palms, elapsed);
       updateAirTapCursor(g.pointer, g.pinchTriggered, now);
 
       const dict = I18N[state.lang];

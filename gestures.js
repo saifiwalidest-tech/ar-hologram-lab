@@ -2,13 +2,11 @@
  * gestures.js
  * Geometric Gesture Classifier & State Machine for MediaPipe 21-point HandLandmarker.
  * Coordinates from MediaPipe are normalized [0..1] in image space.
- * Since the webcam feed is mirrored horizontally, x is flipped via (1 - x) for screen/world mapping.
+ * Webcam feed is mirrored horizontally, so X is flipped via (1 - x).
  */
 
 const WRIST = 0;
-const THUMB_CMC = 1;
 const THUMB_MCP = 2;
-const THUMB_IP = 3;
 const THUMB_TIP = 4;
 const INDEX_MCP = 5;
 const INDEX_PIP = 6;
@@ -34,15 +32,11 @@ function dist2D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/**
- * Compute palm center (mirrored X) and palm scale (wrist to middle MCP).
- */
 function analyzeSingleHand(landmarks) {
   const wrist = landmarks[WRIST];
   const middleMcp = landmarks[MIDDLE_MCP];
   const palmSize = Math.max(dist2D(wrist, middleMcp), 0.04);
 
-  // Palm center in raw normalized coordinates
   const cx =
     (wrist.x +
       landmarks[INDEX_MCP].x +
@@ -65,40 +59,26 @@ function analyzeSingleHand(landmarks) {
       (landmarks[PINKY_MCP].z || 0)) /
     5;
 
-  // Finger extension checks (tip further from wrist than PIP joint)
   const isFingerExtended = (tipIdx, pipIdx) =>
-    dist2D(wrist, landmarks[tipIdx]) > dist2D(wrist, landmarks[pipIdx]) * 1.12;
+    dist2D(wrist, landmarks[tipIdx]) > dist2D(wrist, landmarks[pipIdx]) * 1.1;
 
   const indexExt = isFingerExtended(INDEX_TIP, INDEX_PIP);
   const middleExt = isFingerExtended(MIDDLE_TIP, MIDDLE_PIP);
   const ringExt = isFingerExtended(RING_TIP, RING_PIP);
   const pinkyExt = isFingerExtended(PINKY_TIP, PINKY_PIP);
 
-  // Thumb extension: tip further from pinky MCP than thumb IP/MCP
   const thumbExt =
     dist2D(landmarks[THUMB_TIP], landmarks[PINKY_MCP]) >
-    dist2D(landmarks[THUMB_MCP], landmarks[PINKY_MCP]) * 1.18;
+    dist2D(landmarks[THUMB_MCP], landmarks[PINKY_MCP]) * 1.15;
 
-  const extendedCount =
-    (thumbExt ? 1 : 0) +
-    (indexExt ? 1 : 0) +
-    (middleExt ? 1 : 0) +
-    (ringExt ? 1 : 0) +
-    (pinkyExt ? 1 : 0);
-
-  // Pinch ratio: thumb tip to index tip normalized by palm size
   const pinchRatio = dist3D(landmarks[THUMB_TIP], landmarks[INDEX_TIP]) / palmSize;
-  const isPinching = pinchRatio < 0.36;
-
-  // Open palm: all 5 fingers extended (or 4 main + thumb)
+  const isPinching = pinchRatio < 0.38;
   const isOpenPalm = indexExt && middleExt && ringExt && pinkyExt && thumbExt;
-
-  // Closed fist: none of the 4 main fingers extended
   const isFist = !indexExt && !middleExt && !ringExt && !pinkyExt && !isPinching;
 
   // Hand orientation (Euler-like angles from palm vectors)
   const v1 = {
-    x: -(landmarks[INDEX_MCP].x - wrist.x), // mirrored X
+    x: -(landmarks[INDEX_MCP].x - wrist.x),
     y: -(landmarks[INDEX_MCP].y - wrist.y),
     z: -(landmarks[INDEX_MCP].z || 0) + (wrist.z || 0),
   };
@@ -108,7 +88,6 @@ function analyzeSingleHand(landmarks) {
     z: -(landmarks[PINKY_MCP].z || 0) + (wrist.z || 0),
   };
 
-  // Cross product for palm normal
   const nx = v1.y * v2.z - v1.z * v2.y;
   const ny = v1.z * v2.x - v1.x * v2.z;
   const nz = v1.x * v2.y - v1.y * v2.x;
@@ -121,14 +100,14 @@ function analyzeSingleHand(landmarks) {
   const yaw = Math.atan2(nx, nz + 1e-5);
 
   return {
-    palmCenter: { x: 1 - cx, y: cy, z: cz }, // Mirrored X for screen/world
+    palmCenter: { x: 1 - cx, y: cy, z: cz },
     indexTip: { x: 1 - landmarks[INDEX_TIP].x, y: landmarks[INDEX_TIP].y },
+    thumbTip: { x: 1 - landmarks[THUMB_TIP].x, y: landmarks[THUMB_TIP].y },
     palmSize,
-    extendedCount,
     isPinching,
     isOpenPalm,
     isFist,
-    rotation: { x: pitch * 1.4, y: yaw * 1.6, z: roll * 0.9 },
+    rotation: { x: pitch * 1.5, y: yaw * 1.8, z: roll * 0.9 },
   };
 }
 
@@ -140,23 +119,18 @@ export class GestureEngine {
 
     this.fistHoldFrames = 0;
     this.palmHoldFrames = 0;
-    this.twoHandHoldFrames = 0;
   }
 
-  /**
-   * Process MediaPipe HandLandmarker result for current frame.
-   * Returns a structured gesture state object.
-   */
   process(landmarksList, nowMs = performance.now()) {
     if (!landmarksList || landmarksList.length === 0) {
       this.fistHoldFrames = 0;
       this.palmHoldFrames = 0;
-      this.twoHandHoldFrames = 0;
       this.wasPinching = false;
       return {
         handsCount: 0,
         pose: 'NONE',
         midpoint: null,
+        palms: [],
         handDistance: 0,
         scaleFactor: 1,
         rotation: null,
@@ -170,9 +144,8 @@ export class GestureEngine {
 
     const hands = landmarksList.map(analyzeSingleHand);
     const primary = hands[0];
-
-    // Pointer for air-tap HUD interaction (index tip of primary hand)
     const pointer = primary.indexTip;
+    const palms = hands.map((h) => h.palmCenter);
 
     // Pinch edge trigger with debounce
     const anyPinching = hands.some((h) => h.isPinching);
@@ -183,7 +156,7 @@ export class GestureEngine {
     }
     this.wasPinching = anyPinching;
 
-    // Open palm & fist hysteresis (require 3 consecutive frames to avoid flicker)
+    // Open palm & fist hysteresis
     const anyOpenPalm = hands.some((h) => h.isOpenPalm);
     const allFists = hands.every((h) => h.isFist);
 
@@ -207,22 +180,20 @@ export class GestureEngine {
         h1.palmCenter.y - h2.palmCenter.y
       );
 
-      // Map distance [0.12 .. 0.72] -> scale [0.55 .. 2.35]
       const clamped = Math.max(0.12, Math.min(0.75, handDistance));
-      const scaleFactor = 0.55 + ((clamped - 0.12) / (0.75 - 0.12)) * 1.8;
-
-      this.twoHandHoldFrames = Math.min(this.twoHandHoldFrames + 1, 10);
+      const scaleFactor = 0.55 + ((clamped - 0.12) / (0.75 - 0.12)) * 1.85;
 
       let pose = 'TWO_HAND_CONTROL';
       if (isFist) pose = 'FIST_DISMISS';
       else if (pinchTriggered) pose = 'PINCH_MORPH';
       else if (isOpenPalm) pose = 'OPEN_PALM_BREAKDOWN';
-      else if (handDistance < 0.34) pose = 'ENERGY_SPHERE_CREATE';
+      else if (handDistance < 0.45) pose = 'ENERGY_SPHERE_CREATE';
 
       return {
         handsCount: hands.length,
         pose,
         midpoint,
+        palms,
         handDistance,
         scaleFactor,
         rotation: primary.rotation,
@@ -234,8 +205,7 @@ export class GestureEngine {
       };
     }
 
-    // Single-hand control
-    this.twoHandHoldFrames = 0;
+    // Single-hand control (also allows moving/rotating/spawning smoothly)
     let pose = 'SINGLE_HAND';
     if (isFist) pose = 'FIST_DISMISS';
     else if (pinchTriggered) pose = 'PINCH_MORPH';
@@ -245,6 +215,7 @@ export class GestureEngine {
       handsCount: 1,
       pose,
       midpoint: primary.palmCenter,
+      palms,
       handDistance: 0.28,
       scaleFactor: 1.0,
       rotation: primary.rotation,

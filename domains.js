@@ -56,6 +56,144 @@ function makeAmbientAura(colorHex, count = 180, radius = 1.65) {
  * 1. ASTRONOMY BUILDERS (Inspired by Solar-System-AR & Sorcha)
  * ========================================================================== */
 
+function buildObservableUniverse() {
+  const group = new THREE.Group();
+
+  // Layer 1: Inner Earth + Solar System core
+  const innerCore = new THREE.Group();
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 24, 24),
+    makeGlowMaterial(0xfbbf24, 1.0)
+  );
+  const earth = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 16, 16),
+    makeGlowMaterial(0x38bdf8, 1.0)
+  );
+  earth.position.set(0.32, 0, 0);
+  const earthOrbit = new THREE.Mesh(
+    new THREE.RingGeometry(0.315, 0.325, 48),
+    new THREE.MeshBasicMaterial({ color: 0x38efff, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+  );
+  earthOrbit.rotation.x = Math.PI / 2;
+  innerCore.add(sun, earth, earthOrbit);
+  group.add(innerCore);
+
+  // Layer 2: Milky Way Spiral Galaxy
+  const mwCount = 2400;
+  const mwPos = new Float32Array(mwCount * 3);
+  const mwCol = new Float32Array(mwCount * 3);
+  const cIn = new THREE.Color(0xfef08a);
+  const cMid = new THREE.Color(0xa855f7);
+  const cOut = new THREE.Color(0x38efff);
+  for (let i = 0; i < mwCount; i++) {
+    const r = Math.pow(Math.random(), 1.3) * 1.15;
+    const arm = ((i % 4) / 4) * Math.PI * 2;
+    const spin = r * 3.1;
+    const scatter = (Math.random() - 0.5) * (0.16 + r * 0.12);
+    mwPos[i * 3] = Math.cos(arm + spin) * r + scatter;
+    mwPos[i * 3 + 1] = (Math.random() - 0.5) * 0.12 * (1 - r / 1.3);
+    mwPos[i * 3 + 2] = Math.sin(arm + spin) * r + scatter;
+    const c = cIn.clone().lerp(cMid, Math.min(r / 0.7, 1)).lerp(cOut, r / 1.15);
+    mwCol[i * 3] = c.r;
+    mwCol[i * 3 + 1] = c.g;
+    mwCol[i * 3 + 2] = c.b;
+  }
+  const milkyWay = makeAdditiveParticles(mwPos, mwCol, 0.03);
+  group.add(milkyWay);
+
+  // Layer 3: Hundreds of Galaxies (Virgo Supercluster & Local Group)
+  const galCount = 900;
+  const galPos = new Float32Array(galCount * 3);
+  const galCol = new Float32Array(galCount * 3);
+  const nodes = [];
+  for (let i = 0; i < galCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 0.55 + Math.pow(Math.random(), 0.75) * 1.35;
+    const x = Math.sin(phi) * Math.cos(theta) * r;
+    const y = Math.cos(phi) * r;
+    const z = Math.sin(phi) * Math.sin(theta) * r;
+    galPos[i * 3] = x;
+    galPos[i * 3 + 1] = y;
+    galPos[i * 3 + 2] = z;
+    if (i < 90) nodes.push(new THREE.Vector3(x, y, z));
+
+    const c = new THREE.Color().setHSL(0.52 + Math.random() * 0.28, 0.9, 0.68);
+    galCol[i * 3] = c.r;
+    galCol[i * 3 + 1] = c.g;
+    galCol[i * 3 + 2] = c.b;
+  }
+  const galaxiesField = makeAdditiveParticles(galPos, galCol, 0.055);
+  group.add(galaxiesField);
+
+  // Layer 4: Cosmic Web Filaments connecting Galaxy Superclusters
+  const webPts = [];
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      if (nodes[i].distanceTo(nodes[j]) < 0.78) {
+        webPts.push(nodes[i].x, nodes[i].y, nodes[i].z, nodes[j].x, nodes[j].y, nodes[j].z);
+      }
+    }
+  }
+  const webGeo = new THREE.BufferGeometry();
+  webGeo.setAttribute('position', new THREE.Float32BufferAttribute(webPts, 3));
+  const webMat = new THREE.LineBasicMaterial({
+    color: 0xa855f7,
+    transparent: true,
+    opacity: 0.35,
+    blending: THREE.AdditiveBlending,
+  });
+  const cosmicWeb = new THREE.LineSegments(webGeo, webMat);
+  group.add(cosmicWeb);
+
+  // Layer 5: Observable Universe Horizon Sphere (93 Billion Light-Years)
+  const horizon = new THREE.Mesh(
+    new THREE.SphereGeometry(1.95, 28, 28),
+    makeGlowMaterial(0x38efff, 0.14, true)
+  );
+  group.add(horizon);
+
+  const labels = [
+    { anchor: new THREE.Vector3(0, 0.22, 0), ar: 'النظام الشمسي ودرب التبانة', en: 'Solar System & Milky Way' },
+    { anchor: new THREE.Vector3(1.15, 0.45, 0), ar: 'العناقيد المجرية والشبكة الكونية', en: 'Galaxy Superclusters & Cosmic Web' },
+    { anchor: new THREE.Vector3(0, 1.95, 0), ar: 'أفق الكون المرئي (93 مليار سنة ضوئية)', en: 'Observable Universe Horizon (93B ly)' },
+  ];
+
+  return {
+    group,
+    labels,
+    update(dt, elapsed, breakdown) {
+      // Smooth continuous dive-in / zoom-out cycle + manual breakdown boost
+      const cycle = Math.sin(elapsed * 0.55) * 0.5 + 0.5; // 0 (deep inside) -> 1 (full universe)
+      const zoomOut = Math.min(1, cycle * 0.78 + breakdown * 0.65);
+
+      // Rotate galaxies & cosmic web
+      innerCore.rotation.y += dt * 1.4;
+      earth.position.set(Math.cos(elapsed * 2.2) * 0.32, 0, Math.sin(elapsed * 2.2) * 0.32);
+      milkyWay.rotation.y += dt * 0.35;
+      galaxiesField.rotation.y += dt * 0.08;
+      cosmicWeb.rotation.y += dt * 0.08;
+      horizon.rotation.y -= dt * 0.05;
+
+      // Scale transitions simulating entering (zooming in) & exiting (zooming out)
+      const coreScale = THREE.MathUtils.lerp(2.3, 0.28, zoomOut);
+      innerCore.scale.setScalar(coreScale);
+
+      const mwScale = THREE.MathUtils.lerp(1.55, 0.42, zoomOut);
+      milkyWay.scale.setScalar(mwScale);
+      milkyWay.material.opacity = THREE.MathUtils.lerp(0.95, 0.45, zoomOut);
+
+      const univScale = THREE.MathUtils.lerp(2.6, 0.92, zoomOut);
+      galaxiesField.scale.setScalar(univScale);
+      cosmicWeb.scale.setScalar(univScale);
+      horizon.scale.setScalar(THREE.MathUtils.lerp(2.4, 0.96, zoomOut));
+
+      galaxiesField.material.opacity = THREE.MathUtils.lerp(0.25, 0.95, zoomOut);
+      webMat.opacity = THREE.MathUtils.lerp(0.06, 0.42, zoomOut);
+    },
+  };
+}
+
 function buildSolarSystem() {
   const group = new THREE.Group();
 
@@ -951,6 +1089,24 @@ export const DOMAINS = [
     icon: '🪐',
     name: { ar: 'علم الفلك', en: 'Astronomy' },
     entities: [
+      {
+        id: 'observable_universe',
+        name: { ar: 'الكون المرئي بجميع مجراته', en: 'Observable Universe' },
+        classification: { ar: 'محاكاة الدخول والخروج الكوني • 93 مليار سنة ضوئية', en: 'Cosmic Zoom Simulation • 93B Light-Years' },
+        facts: {
+          ar: [
+            'يضم الكون المرئي أكثر من تريليوني مجرة موزعة على خيوط مضيئة تُعرف بالشبكة الكونية.',
+            'يبلغ قطر الكون المرئي نحو 93 مليار سنة ضوئية، وتبتعد مجراته عنا بتوسع مستمر.',
+            'عند الدخول للداخل ننتقل من العناقيد المجرية إلى درب التبانة فالنظام الشمسي فالأرض.',
+          ],
+          en: [
+            'The Observable Universe contains over 2 trillion galaxies woven into a vast Cosmic Web.',
+            'It spans roughly 93 billion light-years across, continuously expanding in all directions.',
+            'Zooming inward transitions from superclusters into the Milky Way, Solar System, and Earth.',
+          ],
+        },
+        build: buildObservableUniverse,
+      },
       {
         id: 'solar_system',
         name: { ar: 'النظام الشمسي التفاعلي', en: 'Interactive Solar System' },
